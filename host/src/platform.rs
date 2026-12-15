@@ -5,3 +5,6 @@ pub const OS: &str = "android";
 pub const SHIP_HANDSHAKE: i64 = 1;
 pub const NATIVE_MOJO: bool = false;
 pub const SIDELOAD: bool = false;
+pub const LAYER2: &str = "synthetic";
+pub const BRIDGE: &str = "jni";
+pub const UI: &str = "caller";

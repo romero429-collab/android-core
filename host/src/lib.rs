@@ -526,6 +526,12 @@ mod tests {
         assert!(!platform::NATIVE_MOJO);
         assert!(!platform::SIDELOAD);
         assert!(Host::boot(2).is_err());
+        assert_eq!(platform::LAYER2, "synthetic");
+        assert_eq!(platform::BRIDGE, "jni");
+        assert_eq!(platform::UI, "caller");
+        let profile = include_str!("../../PROFILE.md");
+        assert!(profile.contains("tag `v1`"));
+        assert!(profile.contains("Mojo is not"));
         let build = include_str!("../../operator/synthetic_mobile/BUILD.bazel");
         assert!(build.contains("max-page-size=16384"));
     }
