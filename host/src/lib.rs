@@ -9,6 +9,8 @@ use kernel::mcp::{CallerOrigin, McpSystem, OuterMcpGateway};
 use kernel::{register_plugin_handshake, Kernel, Layer, DEMO_SEED};
 use serde_json::{json, Value};
 
+mod platform;
+
 const ADVISORY: &[&str] = &[
     "vector_dot",
     "cosine_similarity",
@@ -74,6 +76,7 @@ impl Host {
         json!({
             "v": 1,
             "layer": 4,
+            "platform": platform::ID,
             "handshake": self.handshake,
             "via": self.via,
             "backend": self.backend,
@@ -512,5 +515,18 @@ mod tests {
         let refused = host.handle(&bad);
         assert!(refused.contains("state_hash mismatch"));
         assert_eq!(host.state_hash(), saved);
+    }
+
+    #[test]
+    fn this_fork_is_the_android_store_model() {
+        assert_eq!(platform::ID, "android");
+        assert_eq!(platform::STORE, "play");
+        assert_eq!(platform::OS, "android");
+        assert_eq!(platform::SHIP_HANDSHAKE, 1);
+        assert!(!platform::NATIVE_MOJO);
+        assert!(!platform::SIDELOAD);
+        assert!(Host::boot(2).is_err());
+        let build = include_str!("../../operator/synthetic_mobile/BUILD.bazel");
+        assert!(build.contains("max-page-size=16384"));
     }
 }

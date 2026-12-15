@@ -2,6 +2,13 @@
 
 The 6-Layer Core Build Architecture: a substrate-independent blueprint centering state, persistence, and zero-trust authority in a compiled Rust core, paired with Mojo compute, hermetic Bazel builds, an auditable JSON-over-FFI bridge, Expo/React UI, and thin native platform adapters—running from edge devices to multi-tenant server fleets.
 
+
+This fork is the Google Play model. It is Contract 1 from tag `v1` (`a6f8203`) plus one build rule.
+
+The shipping artifact is `//operator/synthetic_mobile:synthetic_layer2_android`. The link line is `-Wl,-z,max-page-size=16384`, which is the 16 KB page size Play requires of native code. Handshake `1` is the synthetic operator. Handshake `2` is not the Play artifact.
+
+The base repository stays [The-6-layer-core-build-architecture](https://github.com/romero429-collab/The-6-layer-core-build-architecture) at tag `v1`. Do not push this fork back onto that tag.
+
 ## Contract 1
 
 This is the shareable surface. Another project depends on this repository and talks to `core-host`. It does not link a second kernel.
