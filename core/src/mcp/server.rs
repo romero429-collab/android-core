@@ -124,7 +124,7 @@ impl MainframeMcpServer {
         )
     }
 
-    #[tool(description = "[INNER LOCK] Device probe, then the plugin, then the Layer 3 bridge.")]
+    #[tool(description = "[INNER LOCK] Synthetic handshake, or the host reroute.")]
     pub fn inner_execute_compute(
         &self,
         Parameters(params): Parameters<ComputeParams>,
@@ -274,7 +274,7 @@ impl MainframeMcpServer {
         }
     }
 
-    #[tool(description = "Run dot through the device probe, then the plugin, then the Layer 3 bridge.")]
+    #[tool(description = "Run dot after the synthetic handshake, or the host reroute.")]
     pub fn execute_compute(
         &self,
         Parameters(params): Parameters<ComputeParams>,
@@ -313,27 +313,6 @@ impl MainframeMcpServer {
             );
             return Ok(CallToolResult::error(vec![ContentBlock::text(first.detail)]));
         }
-        if first.via.as_deref() == Some("pending") {
-            let plugin_probe = crate::compute::linked_plugin_code().unwrap_or(-1);
-            let second = dispatch(
-                &mut kernel,
-                &host,
-                "host",
-                "hs-plugin",
-                "operator.handshake",
-                json!({"target": "mobile", "probe": plugin_probe}),
-            );
-            if !second.ok {
-                self.audit.record(
-                    &self.caller.session_id,
-                    self.caller.origin,
-                    "execute_compute",
-                    "SECURITY_DENIED",
-                    &second.detail,
-                );
-                return Ok(CallToolResult::error(vec![ContentBlock::text(second.detail)]));
-            }
-        }
         let submit_layer = layer_of_token(&kernel, &self.caller.token);
         let submitted = dispatch(
             &mut kernel,
@@ -359,16 +338,27 @@ impl MainframeMcpServer {
             return Ok(CallToolResult::error(vec![ContentBlock::text(submitted.detail)]));
         }
         let via = submitted.via.clone().unwrap_or_default();
-        let (layer, token) = if via == "bridge" {
+        let (layer, token) = if via == "host" {
             (
-                "bridge",
-                kernel.token(Layer::Bridge).expect("bridge token").to_string(),
+                "host",
+                kernel.token(Layer::Host).expect("host token").to_string(),
             )
-        } else {
+        } else if via == "operator" {
             (
                 "operator",
                 kernel.token(Layer::Operator).expect("operator token").to_string(),
             )
+        } else {
+            self.audit.record(
+                &self.caller.session_id,
+                self.caller.origin,
+                "execute_compute",
+                "ERROR",
+                "route is not synthetic or the host reroute",
+            );
+            return Ok(CallToolResult::error(vec![ContentBlock::text(
+                "route is not synthetic or the host reroute",
+            )]));
         };
         let value = expected_dot(&params.a, &params.b);
         let done = dispatch(

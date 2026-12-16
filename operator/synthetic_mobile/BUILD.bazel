@@ -2,23 +2,17 @@ load("@rules_rust//rust:defs.bzl", "rust_shared_library", "rust_static_library",
 
 exports_files(["src/lib.rs"])
 
-# iOS and Android link this. Handshake code is 1.
-# The host must pass -force_load on iOS or the static archive is stripped.
-# backend-metal and backend-neon name the platform. The integers do not change.
+# Play links this static archive into the host. Handshake code is 1.
+# The integers stay portable. Metal and NEON do not change them.
 rust_static_library(
     name = "synthetic_layer2",
     srcs = ["src/lib.rs"],
     crate_name = "synthetic_layer2",
     edition = "2021",
-    crate_features = select({
-        "@platforms//os:ios": ["backend-metal"],
-        "@platforms//os:android": ["backend-neon"],
-        "//conditions:default": [],
-    }),
     visibility = ["//visibility:public"],
 )
 
-# Android 15 shared object. 16 KB page alignment.
+# Android 15 shared object. 16 KB page alignment. This is the Play artifact.
 rust_shared_library(
     name = "synthetic_layer2_android",
     srcs = ["src/lib.rs"],

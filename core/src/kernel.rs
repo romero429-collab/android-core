@@ -4,8 +4,7 @@
 //! never reads a clock. Authority is decided inside the transition.
 //! Outer layers cannot grant or revoke capabilities.
 //! Layer 2 (operator) is a subordinate. Its result is accepted only when it
-//! matches the value the core recomputes. The mojo feature does not move
-//! that check.
+//! matches the value the core recomputes.
 
 use crate::canonical::canonical_json;
 use crate::hashutil::{hex, sha256, unhex};
@@ -64,14 +63,7 @@ impl Layer {
     }
 }
 
-/// True only when the crate is built with `--features mojo`.
-/// Default mobile and CI builds leave this false. The acceptance check does not.
-pub fn mojo_linked() -> bool {
-    cfg!(feature = "mojo")
-}
-
-/// Probe the mobile plugin must complete: dot([1, 1], [1, 1]) = 2.
-/// The core computes this. The plugin does not get to choose the expected value.
+/// Probe product the old device check used. Amazon does not run that check.
 const HANDSHAKE_PROBE: &str = r#"{"a":[1,1],"b":[1,1]}"#;
 
 fn handshake_expected() -> i64 {
@@ -316,7 +308,6 @@ impl Kernel {
             "v": 1,
             "schema": self.schema,
             "state_hash": self.state_hash(),
-            "mojo_linked": mojo_linked(),
             "tokens": {
                 "operator": self.token(Layer::Operator),
                 "bridge": self.token(Layer::Bridge),
@@ -357,7 +348,6 @@ impl Kernel {
         let mut lines = String::new();
         lines.push_str(&format!("schema {}\n", self.schema));
         lines.push_str(&format!("counter {}\n", self.token_counter));
-        lines.push_str(&format!("mojo {}\n", u8::from(mojo_linked())));
         lines.push_str(&format!(
             "route {} {} {} {}\n",
             self.target, self.device, self.plugin, self.via
@@ -481,15 +471,15 @@ impl Kernel {
             None => return Err(Fail::new("not_found", format!("no job '{id}'"))),
         };
         match (env.layer.as_str(), route) {
-            ("bridge", "bridge") => Ok(()),
             ("operator", "operator") => Ok(()),
-            ("operator", "bridge") => Err(Fail::new(
+            ("host", "host") => Ok(()),
+            ("operator", "host") => Err(Fail::new(
                 "denied",
-                "job was routed through the layer 3 bridge",
+                "job was rerouted to the host",
             )),
-            ("bridge", _) => Err(Fail::new(
+            ("host", _) => Err(Fail::new(
                 "denied",
-                "layer 3 router is not the route for this job",
+                "layer 4 rerouter is not the route for this job",
             )),
             _ => Err(Fail::new(
                 "denied",
@@ -505,85 +495,35 @@ impl Kernel {
         let target = payload
             .get("target")
             .and_then(Value::as_str)
-            .ok_or_else(|| Fail::new("schema", "target must be mobile or desktop"))?;
-        if target != "mobile" && target != "desktop" {
-            return Err(Fail::new("schema", "target must be mobile or desktop"));
+            .ok_or_else(|| Fail::new("schema", "target must be mobile"))?;
+        if target != "mobile" {
+            return Err(Fail::new("schema", "target must be mobile"));
         }
-        if self.target != "unset" && self.target != target {
-            return Err(Fail::new("invariant", "target is already set"));
+        if self.target != "unset" {
+            return Err(Fail::new("invariant", "handshake sequence is finished"));
         }
-        let probe = payload.get("probe").and_then(Value::as_i64);
-        let expected = handshake_expected();
-        let stage: &str = if target == "desktop" {
-            if self.target != "unset" {
-                return Err(Fail::new("invariant", "handshake sequence is finished"));
-            }
-            self.target = "desktop".to_string();
-            self.device = "skipped".to_string();
-            self.plugin = "skipped".to_string();
+        self.target = "mobile".to_string();
+        self.device = "skipped".to_string();
+        let code = crate::compute::linked_plugin_code();
+        let (handshake, backend) = if code == Some(1) {
+            self.plugin = "pass".to_string();
             self.via = "operator".to_string();
-            "desktop"
+            ("pass", "synthetic")
         } else {
-            match (self.device.as_str(), self.plugin.as_str()) {
-                ("pending", _) => {
-                    self.target = "mobile".to_string();
-                    if probe == Some(expected) {
-                        self.device = "pass".to_string();
-                        self.plugin = "skipped".to_string();
-                        self.via = "operator".to_string();
-                    } else {
-                        self.device = "fail".to_string();
-                        self.plugin = "pending".to_string();
-                        self.via = "pending".to_string();
-                    }
-                    "device"
-                }
-                ("fail", "pending") => {
-                    let code = crate::compute::linked_plugin_code();
-                    let pass = match code {
-                        Some(2) | Some(1) => true,
-                        Some(_) => false,
-                        None => mojo_linked() && probe == Some(expected),
-                    };
-                    if pass {
-                        self.plugin = "pass".to_string();
-                        self.via = "operator".to_string();
-                    } else {
-                        self.plugin = "fail".to_string();
-                        self.via = "bridge".to_string();
-                    }
-                    "plugin"
-                }
-                _ => return Err(Fail::new("invariant", "handshake sequence is finished")),
-            }
-        };
-        let handshake = match stage {
-            "device" => self.device.as_str(),
-            "plugin" => self.plugin.as_str(),
-            _ => "skipped",
-        };
-        let backend = if stage == "plugin" {
-            match crate::compute::linked_plugin_code() {
-                Some(1) if self.plugin == "pass" => "synthetic",
-                Some(2) if self.plugin == "pass" => "mojo",
-                None if self.plugin == "pass" => "mojo",
-                _ => "bridge",
-            }
-        } else if self.via == "operator" {
-            "operator"
-        } else {
-            "pending"
+            self.plugin = "fail".to_string();
+            self.via = "host".to_string();
+            ("fail", "host")
         };
         Ok(json!({
             "target": self.target,
-            "stage": stage,
+            "stage": "plugin",
             "handshake": handshake,
             "device": self.device,
             "plugin": self.plugin,
             "via": self.via,
             "backend": backend,
-            "probe_expected": expected,
-            "plugin_path": "operator/mobile_plugin.mojo",
+            "probe_expected": handshake_expected(),
+            "plugin_path": "operator/synthetic_mobile",
         }))
     }
 
@@ -794,7 +734,6 @@ impl Kernel {
                 "denials": self.denials.len(),
             },
             "layers": ["operator", "bridge", "host", "ui", "adapter"],
-            "mojo_linked": mojo_linked(),
             "denials": denials,
         })
     }
@@ -862,9 +801,8 @@ fn operator_status_of(target: &str, device: &str, plugin: &str, via: &str) -> Va
         "device": device,
         "plugin": plugin,
         "via": via,
-        "mojo_linked": mojo_linked(),
         "acceptance": "core",
-        "plugin_path": "operator/mobile_plugin.mojo",
+        "plugin_path": "operator/synthetic_mobile",
     })
 }
 

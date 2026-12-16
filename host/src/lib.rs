@@ -44,20 +44,11 @@ impl Host {
             via: String::new(),
             backend: String::new(),
         };
-        let device = host.dispatch_as(
-            "boot-device",
-            Layer::Host,
-            "operator.handshake",
-            &json!({"target": "mobile", "probe": 0}),
-        );
-        if device["result"]["via"] != "pending" {
-            return Err(format!("device probe did not miss: {device}"));
-        }
         let plugin = host.dispatch_as(
-            "boot-plugin",
+            "boot",
             Layer::Host,
             "operator.handshake",
-            &json!({"target": "mobile", "probe": 2}),
+            &json!({"target": "mobile"}),
         );
         if !plugin["ok"].as_bool().unwrap_or(false) {
             return Err(format!("plugin stage failed: {plugin}"));
@@ -155,7 +146,7 @@ impl Host {
                 "ok": true,
                 "submit": submitted["result"],
                 "complete": null,
-                "detail": "plugin missed; the job stays pending on the bridge",
+                "detail": "synthetic missed; the job stays on the layer 4 reroute",
             })
             .to_string();
         }
@@ -441,14 +432,14 @@ mod tests {
     fn code_zero_does_not_pretend_the_plugin_passed() {
         let _hold = GATE.lock().unwrap();
         let host = Host::boot(0).unwrap();
-        assert!(host.boot_line().contains("\"via\":\"bridge\""));
+        assert!(host.boot_line().contains("\"via\":\"host\""));
         let body: Value = serde_json::from_str(&host.handle(
             r#"{"door":"ui","id":"dot1","op":"compute.submit","payload":{"id":"dot1","op":"dot","input":{"a":[1,2],"b":[3,4]}}}"#,
         ))
         .unwrap();
         assert_eq!(body["ok"], true);
         assert!(body["complete"].is_null());
-        assert_eq!(body["submit"]["via"], "bridge");
+        assert_eq!(body["submit"]["via"], "host");
     }
 
     #[test]

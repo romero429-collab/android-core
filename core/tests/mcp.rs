@@ -85,7 +85,7 @@ fn http_gateway_is_off_by_default() {
 }
 
 #[test]
-fn compute_without_a_plugin_uses_the_bridge() {
+fn compute_without_a_plugin_uses_the_host_reroute() {
     let (mcp, _kernel) = server(Layer::Ui);
     let result = mcp
         .execute_compute(Parameters(ComputeParams {
@@ -97,7 +97,7 @@ fn compute_without_a_plugin_uses_the_bridge() {
         .unwrap();
     assert_ne!(result.is_error, Some(true));
     let body = text(&result);
-    assert!(body.contains("\"via\":\"bridge\""));
+    assert!(body.contains("\"via\":\"host\""));
     assert!(body.contains("\"value\":11"));
     assert!(body.contains("\"checked_by\":\"core\""));
 }

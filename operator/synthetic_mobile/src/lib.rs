@@ -1,5 +1,5 @@
 //! Synthetic Layer 2 for iOS and Android.
-//! Handshake code 1. Native Mojo is 2. The stub is 0.
+//! Play Layer 2. Handshake code 1. A return of anything else is the host reroute.
 //! `dot` is the only result Layer 1 will commit.
 //! Float results are scaled by 10^5 and are not written into the state hash.
 //! The arithmetic is portable on purpose. A Metal or NEON matmul would make
