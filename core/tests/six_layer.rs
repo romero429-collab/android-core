@@ -107,17 +107,19 @@ fn the_six_layers_share_one_kernel_and_two_doors() {
         assert_eq!(due["result"]["tasks"][0]["id"], "pay");
 
         let token = guard.token(Layer::Bridge).unwrap().to_string();
-        let replay: Value = serde_json::from_str(&guard.dispatch_json(
-            &json!({
-                "v": 1,
-                "id": "replay",
-                "layer": "bridge",
-                "op": "log.replay",
-                "capability": token,
-                "payload": {}
-            })
-            .to_string(),
-        ))
+        let replay: Value = serde_json::from_str(
+            &guard.dispatch_json(
+                &json!({
+                    "v": 1,
+                    "id": "replay",
+                    "layer": "bridge",
+                    "op": "log.replay",
+                    "capability": token,
+                    "payload": {}
+                })
+                .to_string(),
+            ),
+        )
         .unwrap();
         assert_eq!(replay["result"]["match"], true);
     }

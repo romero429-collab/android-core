@@ -65,17 +65,19 @@ fn synthetic_code_one_routes_to_the_operator() {
     assert_eq!(plugin["result"]["via"], "operator");
     assert_eq!(plugin["result"]["backend"], "synthetic");
     let token = kernel.token(Layer::Bridge).unwrap().to_string();
-    let replay: Value = serde_json::from_str(&kernel.dispatch_json(
-        &json!({
-            "v": 1,
-            "id": "replay",
-            "layer": "bridge",
-            "op": "log.replay",
-            "capability": token,
-            "payload": {}
-        })
-        .to_string(),
-    ))
+    let replay: Value = serde_json::from_str(
+        &kernel.dispatch_json(
+            &json!({
+                "v": 1,
+                "id": "replay",
+                "layer": "bridge",
+                "op": "log.replay",
+                "capability": token,
+                "payload": {}
+            })
+            .to_string(),
+        ),
+    )
     .unwrap();
     assert_eq!(replay["result"]["match"], true);
     clear_plugin_handshake();

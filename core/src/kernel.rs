@@ -221,7 +221,10 @@ impl Kernel {
         kernel.mint(Layer::Adapter, &[Scope::Read, Scope::Peripheral]);
         kernel.mint(Layer::Operator, &[Scope::Read, Scope::ComputeComplete]);
         kernel.mint(Layer::Bridge, &[Scope::Read]);
-        kernel.mint(Layer::Host, &[Scope::Read, Scope::Schedule, Scope::Handshake]);
+        kernel.mint(
+            Layer::Host,
+            &[Scope::Read, Scope::Schedule, Scope::Handshake],
+        );
         kernel
     }
 
@@ -243,7 +246,11 @@ impl Kernel {
     pub fn dispatch_json(&mut self, input: &str) -> String {
         let envelope: Envelope = match serde_json::from_str(input) {
             Ok(envelope) => envelope,
-            Err(err) => return self.failure("", "schema", format!("envelope: {err}")).to_string(),
+            Err(err) => {
+                return self
+                    .failure("", "schema", format!("envelope: {err}"))
+                    .to_string()
+            }
         };
         self.dispatch_envelope(envelope).to_string()
     }
@@ -461,11 +468,7 @@ impl Kernel {
     }
 
     fn authorize_completion(&self, env: &Envelope) -> Result<(), Fail> {
-        let id = env
-            .payload
-            .get("id")
-            .and_then(Value::as_str)
-            .unwrap_or("");
+        let id = env.payload.get("id").and_then(Value::as_str).unwrap_or("");
         let route = match self.jobs.get(id).map(|job| job.route.as_str()) {
             Some(route) => route,
             None => return Err(Fail::new("not_found", format!("no job '{id}'"))),
@@ -473,10 +476,7 @@ impl Kernel {
         match (env.layer.as_str(), route) {
             ("operator", "operator") => Ok(()),
             ("host", "host") => Ok(()),
-            ("operator", "host") => Err(Fail::new(
-                "denied",
-                "job was rerouted to the host",
-            )),
+            ("operator", "host") => Err(Fail::new("denied", "job was rerouted to the host")),
             ("host", _) => Err(Fail::new(
                 "denied",
                 "layer 4 rerouter is not the route for this job",
@@ -627,10 +627,7 @@ impl Kernel {
         // Refuse overflow before a job exists. The operator is not consulted.
         let _ = dot_product(&input)?;
         if self.via == "pending" {
-            return Err(Fail::new(
-                "invariant",
-                "handshake sequence is not finished",
-            ));
+            return Err(Fail::new("invariant", "handshake sequence is not finished"));
         }
         let route = self.via.clone();
         self.jobs.insert(
@@ -670,9 +667,10 @@ impl Kernel {
             .get("output")
             .cloned()
             .ok_or_else(|| Fail::new("schema", "compute.complete requires output"))?;
-        let got = output.get("value").and_then(Value::as_i64).ok_or_else(|| {
-            Fail::new("schema", "output.value must be an i64")
-        })?;
+        let got = output
+            .get("value")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| Fail::new("schema", "output.value must be an i64"))?;
         if got != expected {
             return Err(Fail::new(
                 "invariant",
@@ -821,15 +819,8 @@ fn is_mutation(op: &str) -> bool {
 
 fn scope_for(op: &str) -> Option<Scope> {
     match op {
-        "state.get"
-        | "state.list"
-        | "task.list"
-        | "task.due"
-        | "job.list"
-        | "kernel.inspect"
-        | "log.export"
-        | "log.replay"
-        | "operator.status" => Some(Scope::Read),
+        "state.get" | "state.list" | "task.list" | "task.due" | "job.list" | "kernel.inspect"
+        | "log.export" | "log.replay" | "operator.status" => Some(Scope::Read),
         "operator.handshake" => Some(Scope::Handshake),
         "state.put" | "state.delete" => Some(Scope::Write),
         "task.schedule" => Some(Scope::Schedule),
@@ -852,7 +843,10 @@ fn precheck(env: &Envelope) -> Result<(), Fail> {
         return Err(Fail::new("denied", "core is not a bus participant"));
     }
     if Layer::parse(&env.layer).is_none() {
-        return Err(Fail::new("schema", format!("unknown layer '{}'", env.layer)));
+        return Err(Fail::new(
+            "schema",
+            format!("unknown layer '{}'", env.layer),
+        ));
     }
     if !known_op(&env.op) {
         return Err(Fail::new("schema", format!("unknown op '{}'", env.op)));
@@ -890,11 +884,12 @@ fn known_op(op: &str) -> bool {
 fn valid_token(s: &str, max: usize) -> bool {
     !s.is_empty()
         && s.len() <= max
-        && s.bytes()
-            .all(|b| matches!(b, b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b':' | b'-'))
+        && s.bytes().all(
+            |b| matches!(b, b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b':' | b'-'),
+        )
 }
 
-fn object<'a>(payload: &'a Value) -> Result<&'a Map<String, Value>, Fail> {
+fn object(payload: &Value) -> Result<&Map<String, Value>, Fail> {
     payload
         .as_object()
         .ok_or_else(|| Fail::new("schema", "payload must be an object"))
@@ -951,12 +946,12 @@ fn dot_product(input: &Value) -> Result<i64, Fail> {
     }
     let mut acc: i64 = 0;
     for (x, y) in a.iter().zip(b.iter()) {
-        let product = x.checked_mul(*y).ok_or_else(|| {
-            Fail::new("invariant", "dot product overflows i64; refused")
-        })?;
-        acc = acc.checked_add(product).ok_or_else(|| {
-            Fail::new("invariant", "dot product overflows i64; refused")
-        })?;
+        let product = x
+            .checked_mul(*y)
+            .ok_or_else(|| Fail::new("invariant", "dot product overflows i64; refused"))?;
+        acc = acc
+            .checked_add(product)
+            .ok_or_else(|| Fail::new("invariant", "dot product overflows i64; refused"))?;
     }
     Ok(acc)
 }
